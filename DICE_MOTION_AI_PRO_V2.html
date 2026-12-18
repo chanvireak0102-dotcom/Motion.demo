@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07111f">
+<title>DICE MOTION AI PRO V2.0</title>
+<style>
+:root{color-scheme:dark;--bg:#07111f;--panel:#101e31;--line:#203957;--cyan:#38c9ff;--green:#53e0b1;--muted:#91a8c2}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -10%,#163a59 0,#07111f 48%);color:#edf7ff;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:850px;margin:auto;padding:22px 16px 40px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:18px}.logo{width:46px;height:46px;border:1px solid #28628a;border-radius:14px;display:grid;place-items:center;color:var(--cyan);font-size:24px;background:#0d263b}
+h1{font-size:20px;letter-spacing:.06em;margin:0}header p{margin:4px 0 0;color:var(--muted);font-size:12px}
+.pill{margin-left:auto;border:1px solid #245276;color:var(--green);border-radius:99px;padding:6px 9px;font-size:11px}
+.panel{background:linear-gradient(145deg,#12243a,#0b1728);border:1px solid var(--line);border-radius:18px;padding:14px;margin:12px 0;box-shadow:0 10px 30px #0003}
+.panel h2{font-size:13px;letter-spacing:.1em;color:#b8d9f4;margin:0 0 12px}
+.video-wrap{position:relative;overflow:hidden;border-radius:13px;background:#020812;aspect-ratio:4/3}
+video,canvas#view{position:absolute;width:100%;height:100%;inset:0;object-fit:cover}
+canvas#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.overlay-tag{position:absolute;left:10px;top:10px;background:#061421d9;border:1px solid #27516f;padding:6px 8px;border-radius:8px;font-size:11px;color:var(--cyan)}
+.controls{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
+button{border:1px solid #28638a;background:#123653;color:#effaff;border-radius:11px;padding:11px 14px;font-weight:650;font-size:13px}
+button.primary{background:linear-gradient(90deg,#087db0,#1261a0);border-color:#36b9ec}button:disabled{opacity:.4}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.metric{background:#0a1727;border:1px solid #1b3550;border-radius:12px;padding:12px}.metric span{display:block;color:var(--muted);font-size:11px}.metric strong{display:block;font-size:22px;margin-top:5px;font-variant-numeric:tabular-nums}
+canvas.chart{width:100%;height:115px;display:block;background:#081421;border:1px solid #1a3550;border-radius:10px}
+.note{font-size:12px;line-height:1.5;color:var(--muted)}.status{color:var(--green);font-size:12px;margin-top:9px;min-height:18px}
+.history{padding-left:18px;color:#c7d8e8;font-size:12px}.history li{margin:5px 0}
+footer{text-align:center;color:#7089a4;font-size:11px;margin-top:18px}
+@media(min-width:650px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="logo">◉</div><div><h1>DICE MOTION AI PRO</h1><p>CAMERA • MOTION PATH • SOUND ANALYSIS</p></div><div class="pill">V2.0 DEMO</div></header>
+<section class="panel">
+<h2>01 / CAMERA SCAN</h2>
+<div class="video-wrap">
+<video id="video" autoplay muted playsinline></video>
+<canvas id="overlay"></canvas>
+<div class="overlay-tag" id="camTag">CAMERA OFFLINE</div>
+</div>
+<div class="controls">
+<button class="primary" id="start">Start Camera</button>
+<button id="track" disabled>Start Motion Tracking</button>
+<button id="stop" disabled>Stop</button>
+</div>
+<div class="status" id="status">Ready. Allow camera access to begin.</div>
+</section>
+<section class="panel">
+<h2>02 / LIVE MOTION METRICS</h2>
+<div class="grid">
+<div class="metric"><span>MOTION LEVEL</span><strong id="motion">0.0%</strong></div>
+<div class="metric"><span>TRACKED MOVEMENT</span><strong id="movement">0 px</strong></div>
+<div class="metric"><span>PATH POINTS</span><strong id="points">0</strong></div>
+<div class="metric"><span>SOUND LEVEL</span><strong id="sound">— dB</strong></div>
+</div>
+</section>
+<section class="panel">
+<h2>03 / MOTION PATH</h2>
+<canvas id="path" class="chart" width="800" height="230"></canvas>
+<p class="note">The path is an approximate visual-motion trace from the camera image. It may follow other moving objects or background changes; it does not identify a hidden die.</p>
+<div class="controls"><button id="clear">Clear Path</button><button id="save">Save Session Summary</button></div>
+</section>
+<section class="panel">
+<h2>04 / SOUND WAVE</h2>
+<canvas id="wave" class="chart" width="800" height="180"></canvas>
+<div class="controls"><button id="mic">Enable Microphone</button><button id="mute" disabled>Stop Microphone</button></div>
+<p class="note">Sound level only. Microphone audio is processed locally in this page and is not recorded or uploaded.</p>
+</section>
+<section class="panel">
+<h2>05 / SESSION HISTORY</h2>
+<ol id="history" class="history"><li>No saved sessions yet.</li></ol>
+</section>
+<p class="note">Privacy: camera and microphone access require your permission. Use HTTPS or localhost for browser permissions. For best results, keep the phone steady, use good lighting, and test with visible objects only.</p>
+<footer>DICE MOTION AI PRO • Experimental motion-analysis demo • Not an outcome predictor</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const video=$('video'), overlay=$('overlay'), ctx=overlay.getContext('2d',{willReadFrequently:true});
+const path=$('path'), pctx=path.getContext('2d'), wave=$('wave'), wctx=wave.getContext('2d');
+let stream=null, raf=0, prev=null, points=[], lastCenter=null, tracking=false, audioCtx=null, analyser=null, micStream=null, soundRaf=0, soundHistory=[];
+function sizeOverlay(){overlay.width=video.videoWidth||640;overlay.height=video.videoHeight||480}
+function setStatus(s){$('status').textContent=s}
+$('start').onclick=async()=>{
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});video.srcObject=stream;await video.play();sizeOverlay();$('track').disabled=false;$('stop').disabled=false;$('camTag').textContent='CAMERA LIVE';setStatus('Camera active. Press Start Motion Tracking.');}
+ catch(e){setStatus('Camera unavailable: '+e.message+'. Open this page in Safari over HTTPS and allow camera access.')}
+};
+$('track').onclick=()=>{if(!stream)return;tracking=true;prev=null;points=[];lastCenter=null;drawPath();setStatus('Motion tracking active. Keep the camera steady.');loop()};
+$('stop').onclick=()=>{tracking=false;cancelAnimationFrame(raf);if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}video.srcObject=null;ctx.clearRect(0,0,overlay.width,overlay.height);$('camTag').textContent='CAMERA OFFLINE';$('track').disabled=true;$('stop').disabled=true;setStatus('Camera stopped.')};
+function loop(){
+ if(!tracking||video.readyState<2)return;
+ const w=overlay.width,h=overlay.height;const sw=80,sh=Math.max(45,Math.round(80*h/w));
+ const tmp=document.createElement('canvas');tmp.width=sw;tmp.height=sh;const t=tmp.getContext('2d',{willReadFrequently:true});t.drawImage(video,0,0,sw,sh);
+ const data=t.getImageData(0,0,sw,sh).data;let diff=0,sx=0,sy=0,count=0;
+ if(prev){for(let y=1;y<sh-1;y+=2)for(let x=1;x<sw-1;x+=2){let i=(y*sw+x)*4;let d=Math.abs(data[i]-prev[i])+Math.abs(data[i+1]-prev[i+1])+Math.abs(data[i+2]-prev[i+2]);if(d>95){diff+=d;sx+=x;sy+=y;count++}}}
+ prev=new Uint8ClampedArray(data);
+ let level=Math.min(100,count/((sw*sh)/4)*100*3.5);$('motion').textContent=level.toFixed(1)+'%';
+ ctx.clearRect(0,0,w,h);
+ if(count>3){let cx=sx/count/sw*w,cy=sy/count/sh*h;let pt={x:cx,y:cy};if(!lastCenter||Math.hypot(pt.x-lastCenter.x,pt.y-lastCenter.y)>3){points.push(pt);if(points.length>250)points.shift();lastCenter=pt}
+ ctx.strokeStyle='#38c9ff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(cx,cy,13,0,Math.PI*2);ctx.stroke();ctx.fillStyle='#53e0b1';ctx.fillRect(cx-3,cy-3,6,6);
+ }
+ $('movement').textContent=lastCenter&&points.length>1?Math.round(Math.hypot(points.at(-1).x-points[0].x,points.at(-1).y-points[0].y))+' px':'0 px';
+ $('points').textContent=points.length;drawPath();raf=requestAnimationFrame(loop);
+}
+function drawPath(){let w=path.width,h=path.height;pctx.clearRect(0,0,w,h);pctx.strokeStyle='#17334d';pctx.lineWidth=1;for(let y=30;y<h;y+=40){pctx.beginPath();pctx.moveTo(0,y);pctx.lineTo(w,y);pctx.stroke()}if(points.length<2)return;let sx=w/(overlay.width||640),sy=h/(overlay.height||480);pctx.strokeStyle='#38c9ff';pctx.lineWidth=3;pctx.beginPath();points.forEach((p,i)=>{let x=p.x*sx,y=p.y*sy;i?pctx.lineTo(x,y):pctx.moveTo(x,y)});pctx.stroke();let a=points[0],b=points.at(-1);pctx.fillStyle='#53e0b1';pctx.beginPath();pctx.arc(a.x*sx,a.y*sy,6,0,7);pctx.fill();pctx.fillStyle='#ffbf69';pctx.beginPath();pctx.arc(b.x*sx,b.y*sy,6,0,7);pctx.fill()}
+$('clear').onclick=()=>{points=[];lastCenter=null;prev=null;$('points').textContent='0';$('movement').textContent='0 px';drawPath();ctx.clearRect(0,0,overlay.width,overlay.height);setStatus('Motion path cleared.')};
+$('mic').onclick=async()=>{try{micStream=await navigator.mediaDevices.getUserMedia({audio:true});audioCtx=new (window.AudioContext||window.webkitAudioContext)();analyser=audioCtx.createAnalyser();analyser.fftSize=512;audioCtx.createMediaStreamSource(micStream).connect(analyser);$('mute').disabled=false;$('mic').disabled=true;sampleSound()}catch(e){setStatus('Microphone unavailable: '+e.message)}};
+function sampleSound(){if(!analyser)return;let a=new Uint8Array(analyser.fftSize);analyser.getByteTimeDomainData(a);let sum=0;for(let v of a){let n=(v-128)/128;sum+=n*n}let rms=Math.sqrt(sum/a.length);let db=20*Math.log10(Math.max(rms,.00001));$('sound').textContent=Math.max(0,Math.min(100,db+60)).toFixed(0)+'%';soundHistory.push(rms);if(soundHistory.length>180)soundHistory.shift();drawWave(a);soundRaf=requestAnimationFrame(sampleSound)}
+function drawWave(a){let w=wave.width,h=wave.height;wctx.clearRect(0,0,w,h);wctx.strokeStyle='#1c3c58';wctx.beginPath();wctx.moveTo(0,h/2);wctx.lineTo(w,h/2);wctx.stroke();wctx.strokeStyle='#53e0b1';wctx.lineWidth=2;wctx.beginPath();for(let i=0;i<a.length;i++){let x=i/(a.length-1)*w,y=h/2+(a[i]-128)/128*h*.38;i?wctx.lineTo(x,y):wctx.moveTo(x,y)}wctx.stroke()}
+$('mute').onclick=()=>{cancelAnimationFrame(soundRaf);if(micStream)micStream.getTracks().forEach(t=>t.stop());if(audioCtx)audioCtx.close();analyser=null;micStream=null;$('mute').disabled=true;$('mic').disabled=false;$('sound').textContent='—';wctx.clearRect(0,0,wave.width,wave.height)};
+$('save').onclick=()=>{let li=document.createElement('li');li.textContent=new Date().toLocaleString()+' — '+points.length+' path points; motion '+$('motion').textContent+'; sound '+$('sound').textContent;let h=$('history');if(h.children.length===1&&h.children[0].textContent.includes('No saved'))h.innerHTML='';h.prepend(li);setStatus('Session summary saved in this page until it is closed.')};
+window.addEventListener('resize',()=>{if(video.videoWidth)sizeOverlay()});
+</script>
+</body></html>
